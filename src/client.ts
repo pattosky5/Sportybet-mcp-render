@@ -47,7 +47,7 @@ export class SportyBetClient {
     return {
       Accept: "application/json",
       "Content-Type": "application/json",
-      "Current-Country": this.cfg.region.toUpperCase(),
+      "Current-Country": this.cfg.region.toUpperCase(), "User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/124.0.0.0 Mobile Safari/537.36", "Origin": "https://www.sportybet.com", "Referer": "https://www.sportybet.com/ng/", "operid": "2", "platform": "web", "clientid": "web",
     };
   }
 
@@ -258,18 +258,22 @@ export class SportyBetClient {
     marketIds?: string[],
     sport?: string,
   ): Promise<SportyBetFixture | null> {
-    const sportsToSearch = sport
-      ? [sport]
-      : ["football", "basketball", "tennis", "ice_hockey", "table_tennis", "volleyball", "handball"];
-
-    for (const s of sportsToSearch) {
-      const sportCfg = resolveSport(s);
-      const fixtures = await this.getFixtures({
-        sport: s,
-        marketIds: marketIds?.length ? marketIds : sportCfg.defaultMarketIds,
-      });
-      const match = fixtures.find((f) => f.eventId === eventId);
-      if (match) return match;
+    const params = new URLSearchParams({ eventId, productId: "3" });
+    const raw = await this.request<{ bizCode?: number; message?: string; data?: any }>(
+      `/factsCenter/event?${params.toString()}`,
+    );
+    const biz = this.bizError(raw);
+    if (biz) throw biz;
+    if (raw?.data) {
+      const ev = raw.data;
+      const tour = ev.sport?.category?.tournament ?? { id: "", name: "", category: { id: "", name: "" }, events: [] };
+      const batch = flattenFixtures([{ ...tour, events: [ev] }]);
+      if (batch[0]) return batch[0];
+    }
+    if (sport) {
+      const sportCfg = resolveSport(sport);
+      const fixtures = await this.getFixtures({ sport, marketIds: marketIds?.length ? marketIds : sportCfg.defaultMarketIds });
+      return fixtures.find((f) => f.eventId === eventId) ?? null;
     }
     return null;
   }

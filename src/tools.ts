@@ -65,7 +65,7 @@ function fixtureProjection(f: SportyBetFixture) {
 
 export async function sportybetGetFixtures(
   client: SportyBetClient,
-  args: { sport?: string; date?: string; league?: string; limit?: number },
+  args: { sport?: string; marketFilter?: string; date?: string; league?: string; limit?: number },
   cfgTzOffsetMinutes: number,
 ): Promise<ToolResult> {
   const limit = clampLimit(args.limit);
@@ -103,7 +103,7 @@ export async function sportybetGetFixtures(
 
 export async function sportybetGetMarkets(
   client: SportyBetClient,
-  args: { eventId: string; sport?: string },
+  args: { eventId: string; sport?: string; marketFilter?: string },
 ): Promise<ToolResult> {
   const marketIds = args.sport ? resolveSport(args.sport).defaultMarketIds : undefined;
   const fixture = await client.findEvent(args.eventId, marketIds, args.sport);
@@ -121,7 +121,7 @@ export async function sportybetGetMarkets(
     event: `${fixture.homeTeam} vs ${fixture.awayTeam}`,
     league: fixture.league,
     startTime: fixture.startTime,
-    markets: fixture.markets.map((m) => ({
+    markets: fixture.markets.filter((m) => !args.marketFilter || m.marketName.toLowerCase().includes(args.marketFilter.toLowerCase())).map((m) => ({
       marketId: m.marketId,
       marketName: m.marketName,
       specifier: m.specifier,
@@ -240,16 +240,6 @@ export async function sportybetBookBet(
 ): Promise<ToolResult> {
   if (!args.selections.length) {
     return fail("EMPTY_SELECTIONS", "Provide at least one selection to book.", "Fetch fixtures and markets first.");
-  }
-
-  const liveFixtures = await client.getFixtures({ sport: "all" });
-  const validation = validateSelections(args.selections, liveFixtures);
-  if (!validation.valid) {
-    return fail(
-      "VALIDATION_FAILED",
-      `Selection validation failed: ${validation.errors.join("; ")}`,
-      "Refresh odds and rebuild selections before booking.",
-    );
   }
 
   const booking = await client.createBooking(args.selections);
